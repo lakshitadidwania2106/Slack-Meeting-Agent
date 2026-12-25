@@ -113,11 +113,15 @@ function sendNewRows_(token) {
   if (done > last) done = last;            // rows were deleted
   if (last <= done) return;
   const rows = sh.getRange(done + 1, 1, last - done, 8).getValues();
+  const seen = {};
+  if (done > 1) sh.getRange(2, 1, done - 1, 3).getValues().forEach(r => seen[rowKey_(r)] = 1);
   const notesCache = {};
   const log = [];
   rows.forEach((r, i) => {
     const name = String(r[COL.name - 1] || '').trim();
     if (!name) return;
+    const key = rowKey_(r);
+    if (seen[key]) { log.push(name + ': duplicate of an earlier row, not messaged'); return; }
     let tasks = cleanTasks_(r[COL.tasks - 1]);
     let fromNotes = false;
     if (!tasks.length && r[COL.notes - 1]) {
@@ -129,6 +133,7 @@ function sendNewRows_(token) {
       }
     }
     if (!tasks.length && !SEND_WHEN_NO_TASKS) { log.push(name + ': no tasks in notes, not messaged'); return; }
+    seen[key] = 1;
     log.push(name + ': ' + dm_(r, token, '') + (fromNotes ? ' (tasks read from Gemini notes)' : ''));
   });
   PROPS.setProperty('LAST_ROW', String(last));
@@ -159,6 +164,12 @@ function dm_(r, token, prefix) {
     (r[COL.notes - 1] ? '  |  <' + r[COL.notes - 1] + '|Meeting notes>' : '');
   const post = slack_('chat.postMessage', { channel: user.user.id, text: text }, token);
   return post.ok ? 'sent' : post.error;
+}
+
+/** Same date + same meeting + same person = same update (two flows may log one meeting). */
+function rowKey_(r) {
+  const d = toDate_(r[COL.date - 1]);
+  return [d ? dayKey_(d) : String(r[COL.date - 1]), String(r[COL.meeting - 1] || '').trim().toLowerCase(), firstName_(r[COL.name - 1]).toLowerCase()].join('|');
 }
 
 function sheet_() { return SpreadsheetApp.getActive().getSheetByName(TAB); }
@@ -358,6 +369,16 @@ function buildViews_(rows, existingNames, today) {
       status: clean_(r[COL.status - 1]),
     });
   });
+
+  // drop duplicates (same day + meeting + person), keeping the row with the most detail
+  const best = {};
+  recs.forEach(r => {
+    const k = r.day + '|' + r.meeting.toLowerCase() + '|' + r.key;
+    const score = x => x.tasks.length * 10 + (x.progress ? 2 : 0) + (x.status ? 1 : 0);
+    if (!best[k] || score(r) >= score(best[k])) best[k] = r;
+  });
+  const kept = new Set(Object.keys(best).map(k => best[k]));
+  for (let j = recs.length - 1; j >= 0; j--) if (!kept.has(recs[j])) recs.splice(j, 1);
 
   // roster: names already in column A (manager's order), then anyone new, in order of first appearance
   const roster = [], seen = {};
