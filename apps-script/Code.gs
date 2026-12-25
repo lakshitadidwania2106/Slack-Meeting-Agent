@@ -53,6 +53,7 @@ function onOpen() {
 function setupTracker() {
   ensureTrigger_();
   refreshTracker();
+  orderTabs_();
   try { SpreadsheetApp.getUi().alert('Tracker is set up.\n\nTeam Tracker, Weekly Roll Up and Monthly Roll Up now refresh by themselves every 5 minutes, and every date is kept.'); } catch (e) {}
 }
 
@@ -290,8 +291,19 @@ function signature_(rows, roster, today) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw));
 }
 
+/** Tab order: Team Tracker, Weekly Roll Up, Monthly Roll Up, then everything else. */
+function orderTabs_() {
+  const ss = SpreadsheetApp.getActive();
+  [TRACKER_TAB, WEEKLY_TAB, MONTHLY_TAB].forEach((n, i) => {
+    const sh = ss.getSheetByName(n);
+    if (sh && ss.getSheets().indexOf(sh) !== i) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); }
+  });
+  const tt = ss.getSheetByName(TRACKER_TAB);
+  if (tt) ss.setActiveSheet(tt);
+}
+
 function newTabLike_(ss, name, tt) {
-  const sh = ss.insertSheet(name, ss.getSheets().indexOf(tt) + 1);
+  const sh = ss.insertSheet(name, ss.getSheets().length);
   tt.getRange(1, 1, 5, 4).copyTo(sh.getRange(1, 1), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
   return sh;
 }
@@ -306,12 +318,14 @@ function writeGrid_(sh, view, stamp, fixedCols, fixedWidths, periodWidth, styleF
   if (sh.getMaxColumns() < nCols) sh.insertColumnsAfter(sh.getMaxColumns(), nCols - sh.getMaxColumns());
   if (sh.getMaxRows() < 4 + nRows) sh.insertRowsAfter(sh.getMaxRows(), 4 + nRows - sh.getMaxRows());
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearContent();
-  sh.getRange(1, 1, 2, 2).setValues([[view.title, view.subtitle], ['Last refreshed', stamp]]);
-  sh.getRange(4, 1, 1, header.length).setValues([header]);
+  // plain text, so Sheets doesn't turn "December 2026" / "Fri, 11 Dec 2026" into date numbers
+  sh.getRange(1, 1, 2, 2).setNumberFormat('@').setValues([[view.title, view.subtitle], ['Last refreshed', stamp]]);
+  sh.getRange(4, 1, 1, header.length).setNumberFormat('@').setValues([header]);
   if (body.length) sh.getRange(5, 1, body.length, header.length).setValues(body);
   // header style: same look as the existing header cell A4 (or the Team Tracker's)
   const src = (styleFrom || sh).getRange('A4');
   src.copyFormatToRange(sh, 1, header.length, 4, 4);
+  sh.getRange(4, 1, 1, header.length).setNumberFormat('@');
   if (styleFrom) {
     styleFrom.getRange('A1:B2').copyFormatToRange(sh, 1, 2, 1, 2);
     fixedWidths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
@@ -391,7 +405,7 @@ function buildViews_(rows, existingNames, today) {
     const keys = uniq_(recs.map(r => keyFn(r.d))).sort().reverse();
     return {
       title: title,
-      subtitle: keys.length ? keys.length + (title.indexOf('WEEK') >= 0 ? ' weeks' : ' months') + ' on record' : 'No meetings yet',
+      subtitle: keys.length ? keys.length + ' ' + (title.indexOf('WEEK') >= 0 ? 'week' : 'month') + (keys.length === 1 ? '' : 's') + ' on record' : 'No meetings yet',
       header: ['Team Member', 'Latest Status'].concat(keys.map(labelFn)),
       body: roster.map(p => {
         const list = byPerson[p.key];
