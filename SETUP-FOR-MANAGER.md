@@ -1,6 +1,6 @@
 # How to set this up for your boss (easy steps)
 
-**Total time: about 30–40 minutes, done once.** After that it runs by itself forever.
+**Total time: about 25–30 minutes, done once.** After that it runs by itself forever.
 
 **Nothing is installed on his laptop.** Everything runs inside his Google account, online. You just need his laptop open in **Chrome**, logged in to **his work Gmail**.
 
@@ -42,17 +42,24 @@
 5. Click **Slack → 2. Send ME a test message**.
    - He should get a Slack message from the bot. If he does, Slack works.
 
-## Part 4: Make the meeting robot in his Google account (15–20 minutes)
+## Part 4: Give him a copy of your meeting robot (5–10 minutes)
 
-This is the part that reads Gemini notes after each meeting and writes into his sheet.
+This is the part that reads Gemini notes after each meeting and writes into his sheet. You **don't** need to build it again. Studio can share a copy.
 
-1. On his laptop, open **studio.workspace.google.com**.
-2. Build the "Daily Roll Up" flow by following `studio-flows/FLOWS.md` step by step.
-3. In the first step, choose **Notes by Gemini → All meetings**.
-4. In the last step ("Add a row"), choose **his** sheet → the **Daily Updates** tab → **After last data row**.
-5. Click **Save**, then switch the flow **ON**.
+**On your laptop:**
+1. Open your flow "RemoteStar Daily Roll Up – TEST" in Studio.
+2. Click the **share icon** (top bar, next to the zig-zag icon). A window called **Share a copy** opens.
+3. Change **Private** to the option that lets people in RemoteStar make a copy.
+4. Click **Copy Link** and send the link to your boss.
 
-Tip: if your flow shows a **Share** or **Make a copy** button, share it with him and he can copy it. That's faster. Then change the sheet in each step to **his** sheet.
+**On his laptop:**
+5. He opens the link and clicks **Make a copy**. The flow is now in **his** Studio.
+6. His copy still points at **your** files, so he must change 3 steps to **his** files:
+   - **Step 3 "Add to a doc":** pick **his** roll-up doc (or delete this step if he doesn't want a doc).
+   - **Step 4 "Add a source to Gemini Notebook":** pick **his** notebook (or delete this step).
+   - **Step 8 "Add a row":** pick **his** sheet → **Daily Updates** tab → **After last data row**.
+7. Click **Save changes**, then switch the flow **ON**.
+8. Optional: once he has his copy, set your flow back to **Private**.
 
 ## Part 5: Turn on Gemini notes for his meetings (2 minutes)
 
