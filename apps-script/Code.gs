@@ -26,7 +26,7 @@ const WEEKLY_TAB = 'Weekly Roll Up';
 const MONTHLY_TAB = 'Monthly Roll Up';
 const COL = { date: 1, meeting: 2, name: 3, email: 4, progress: 5, tasks: 6, status: 7, notes: 8 };
 const SEND_WHEN_NO_TASKS = false;  // true = still DM people who got no tasks
-const LAYOUT_VERSION = 'v3';
+const LAYOUT_VERSION = 'v4';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -321,7 +321,11 @@ function writeGrid_(sh, view, stamp, fixedCols, fixedWidths, periodWidth, styleF
   // plain text, so Sheets doesn't turn "December 2026" / "Fri, 11 Dec 2026" into date numbers
   sh.getRange(1, 1, 2, 2).setNumberFormat('@').setValues([[view.title, view.subtitle], ['Last refreshed', stamp]]);
   sh.getRange(4, 1, 1, header.length).setNumberFormat('@').setValues([header]);
-  if (body.length) sh.getRange(5, 1, body.length, header.length).setValues(body);
+  if (body.length) {
+    const rng = sh.getRange(5, 1, body.length, header.length);
+    rng.setNumberFormat('@');
+    rng.setRichTextValues(body.map(r => r.map(richCell_)));
+  }
   // header style: same look as the existing header cell A4 (or the Team Tracker's)
   const src = (styleFrom || sh).getRange('A4');
   src.copyFormatToRange(sh, 1, header.length, 4, 4);
@@ -385,7 +389,7 @@ function buildViews_(rows, existingNames, today) {
   const trackerBody = roster.map(p => {
     const list = byPerson[p.key];
     const recent = sortRecs(list).filter(r => r.day >= weekAgo && r.day <= todayKey && r.tasks.length)
-      .map(r => r.tasks.map(t => '• ' + shortDate_(r.d) + ' · ' + r.meeting + ': ' + t).join('\n'));
+      .map(r => r.tasks.map(t => '• ' + fmtTask_(t) + '  ' + note_('(' + shortDate_(r.d) + ', ' + r.meeting + ')')).join('\n'));
     const last = latest(list);
     const row = [p.label, recent.length ? recent.join('\n') : (list.length ? 'No tasks in the last 7 days' : 'No tasks assigned yet'),
       latestStatus(list), last ? fmtDate_(last.d) : '—'];
@@ -423,13 +427,26 @@ function buildViews_(rows, existingNames, today) {
   return { roster: roster.map(p => p.label), tracker, weekly, monthly };
 }
 
+// Formatting markers used inside cell text; writeGrid_ turns them into bold / grey italic and removes them.
+const B0 = '\u0001', B1 = '\u0002', I0 = '\u0003', I1 = '\u0004';
+const bold_ = t => B0 + t + B1;
+const note_ = t => I0 + t + I1;
+
+/** "Do X (due 18 Dec 2026)" -> "Do X — due 18 Dec 2026";  "(no deadline given)" -> "— no deadline". */
+function fmtTask_(t) {
+  return String(t).replace(/\s*\((due [^)]+)\)\s*$/i, ' — $1').replace(/\s*\(no deadline( given)?\)\s*$/i, ' — no deadline');
+}
+
 /** One person, one day: every meeting that day with progress, tasks and status. */
 function dayCell_(list) {
   if (!list.length) return '—';
   return list.map(r => {
-    const out = ['[' + r.meeting + ']' + (r.status ? ' · ' + r.status : '')];
-    if (r.progress) out.push('✅ ' + r.progress);
-    r.tasks.forEach(t => out.push('🎯 ' + t));
+    const out = [bold_(r.meeting) + (r.status ? '   ' + note_('Status: ' + r.status) : '')];
+    if (r.progress) out.push(bold_('Progress: ') + r.progress);
+    if (r.tasks.length) {
+      out.push(bold_('Tasks:'));
+      r.tasks.forEach((t, i) => out.push((i + 1) + '. ' + fmtTask_(t)));
+    }
     return out.join('\n');
   }).join('\n\n');
 }
@@ -439,19 +456,42 @@ function periodCell_(list) {
   if (!list.length) return '—';
   const days = uniq_(list.map(r => r.day));
   const meetings = uniq_(list.map(r => r.meeting));
-  const out = ['📅 ' + days.length + (days.length === 1 ? ' meeting day' : ' meeting days') + ' · ' + meetings.length + (meetings.length === 1 ? ' meeting' : ' meetings')];
+  const many = meetings.length > 1;
+  const out = [note_(days.length + (days.length === 1 ? ' meeting day' : ' meeting days') + ', ' +
+    meetings.length + (meetings.length === 1 ? ' meeting' : ' meetings') + (many ? '' : ' (' + meetings[0] + ')'))];
+
+  out.push('', bold_('PROGRESS'));
   const prog = list.filter(r => r.progress);
-  if (prog.length) {
-    out.push('', '✅ Progress');
-    prog.forEach(r => out.push('• ' + shortDate_(r.d) + ' [' + r.meeting + ']: ' + r.progress));
-  }
+  if (prog.length) prog.forEach(r => out.push(shortDate_(r.d) + (many ? ', ' + r.meeting : '') + '  –  ' + r.progress));
+  else out.push('No progress recorded');
+
+  out.push('', bold_('TASKS & DEADLINES'));
   const tasks = [], seen = {};
-  list.forEach(r => r.tasks.forEach(t => { const k = t.toLowerCase(); if (!seen[k]) { seen[k] = 1; tasks.push('• ' + shortDate_(r.d) + ': ' + t); } }));
-  out.push('', '🎯 Tasks & deadlines');
-  if (tasks.length) tasks.forEach(t => out.push(t)); else out.push('• No tasks assigned');
+  list.forEach(r => r.tasks.forEach(t => {
+    const k = t.toLowerCase();
+    if (!seen[k]) { seen[k] = 1; tasks.push(fmtTask_(t) + '  ' + note_('(given ' + shortDate_(r.d) + ')')); }
+  }));
+  if (tasks.length) tasks.forEach((t, i) => out.push((i + 1) + '. ' + t)); else out.push('No tasks assigned');
+
   const st = list.filter(r => r.status);
-  if (st.length) out.push('', '📊 Status at end: ' + st[st.length - 1].status);
+  if (st.length) out.push('', bold_('STATUS: ') + st[st.length - 1].status + '  ' + note_('(as of ' + shortDate_(st[st.length - 1].d) + ')'));
   return out.join('\n');
+}
+
+/** Cell text with markers -> RichTextValue (bold sections, grey italic notes). */
+function richCell_(v) {
+  const raw = String(v == null ? '' : v);
+  let text = '', open = null; const spans = [];
+  for (const ch of raw) {
+    if (ch === B0 || ch === I0) { open = { kind: ch, start: text.length }; continue; }
+    if (ch === B1 || ch === I1) { if (open) spans.push({ kind: open.kind, start: open.start, end: text.length }); open = null; continue; }
+    text += ch;
+  }
+  const b = SpreadsheetApp.newRichTextValue().setText(text);
+  const boldStyle = SpreadsheetApp.newTextStyle().setBold(true).build();
+  const noteStyle = SpreadsheetApp.newTextStyle().setItalic(true).setForegroundColor('#666666').build();
+  spans.forEach(s => { if (s.end > s.start) b.setTextStyle(s.start, s.end, s.kind === B0 ? boldStyle : noteStyle); });
+  return b.build();
 }
 
 /* ───────────────────────────── helpers (pure) ───────────────────────────── */

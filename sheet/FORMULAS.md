@@ -20,8 +20,8 @@ All three tabs share one layout: A1 title, B1 range, A2/B2 Last refreshed, row 4
 
 | Tab | Fixed columns | Then one column per… (newest first) | Each cell |
 |---|---|---|---|
-| Team Tracker | Team Member · Tasks & Deadlines (last 7 days) · Latest Status · Last Update | meeting **date** | every meeting that day: `[Meeting] · status`, ✅ progress, 🎯 tasks |
-| Weekly Roll Up | Team Member · Latest Status | **week** (Mon–Sun) | meeting days, ✅ progress by date, 🎯 tasks & deadlines, 📊 status at end |
+| Team Tracker | Team Member · Tasks & Deadlines (last 7 days) · Latest Status · Last Update | meeting **date** | every meeting that day: meeting name (bold), status, progress, numbered tasks |
+| Weekly Roll Up | Team Member · Latest Status | **week** (Mon–Sun) | PROGRESS by date, numbered TASKS & DEADLINES, STATUS at end (bold section headings, no emojis) |
 | Monthly Roll Up | Team Member · Latest Status | **month** | same as weekly, for the whole month |
 
 - People order: whatever names are already in column A of Team Tracker (type your team there in the order you want), then anyone new from meetings.
