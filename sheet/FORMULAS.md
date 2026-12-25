@@ -11,33 +11,19 @@ Row 1 headers (A–H). Freeze row 1 and columns A–C.
 
 New meetings only ever ADD rows at the bottom; nothing is overwritten.
 
-## Tab "Team Tracker" (manager view, all formulas)
-- A1: `TEAM DELIVERY TRACKER — week starting (Mon)`
-- B1: `=TODAY()-WEEKDAY(TODAY(),3)` (format `ddd, dd mmm yyyy`)
-- A2: `Last refreshed`, B2: `=NOW()`
-- Row 4 headers: Team Member | Tasks & Deadlines (last 7 days) | Mon … Fri (`="Mon "&TEXT($B$1+0,"dd mmm")` etc.) | Latest Status | Last Update
-- A5:A8: fixed names (Lakshita, Shivansh, Tanmay, Yash)
-- A9 (adds anyone else who appears in a meeting):
-```
-=IFERROR(UNIQUE(FILTER(ARRAYFORMULA(PROPER(TRIM('Daily Updates'!C2:C))),'Daily Updates'!C2:C<>"",ISNA(MATCH(ARRAYFORMULA(PROPER(TRIM('Daily Updates'!C2:C))),A5:A8,0)))),"")
-```
-- B5 (tasks from all meetings in the last 7 days):
-```
-=ARRAYFORMULA(BYROW($A$5:$A$20,LAMBDA(person,IF(person="","",IFERROR(TEXTJOIN(CHAR(10),TRUE,FILTER("• "&TEXT(IFERROR(DATEVALUE(TO_TEXT('Daily Updates'!$A$2:$A)),0),"dd mmm")&" · "&'Daily Updates'!$B$2:$B&": "&'Daily Updates'!$F$2:$F,ISNUMBER(SEARCH(person,'Daily Updates'!$C$2:$C)),IFERROR(DATEVALUE(TO_TEXT('Daily Updates'!$A$2:$A)),0)>=TODAY()-6,'Daily Updates'!$F$2:$F<>"No tasks assigned")),"No tasks in the last 7 days")))))
-```
-- C5…G5 (Mon…Fri; use `$B$1+0` … `$B$1+4`), lists every meeting that day:
-```
-=ARRAYFORMULA(BYROW($A$5:$A$20,LAMBDA(person,IF(person="","",IFERROR(TEXTJOIN(CHAR(10),TRUE,FILTER("["&'Daily Updates'!$B$2:$B&"] "&'Daily Updates'!$E$2:$E,ISNUMBER(SEARCH(person,'Daily Updates'!$C$2:$C)),IFERROR(DATEVALUE(TO_TEXT('Daily Updates'!$A$2:$A)),0)=$B$1+0)),"—")))))
-```
-- H5 Latest Status:
-```
-=ARRAYFORMULA(BYROW($A$5:$A$20,LAMBDA(person,IF(person="","",IFERROR(INDEX(SORT(FILTER({ROW('Daily Updates'!$C$2:$C),'Daily Updates'!$G$2:$G},ISNUMBER(SEARCH(person,'Daily Updates'!$C$2:$C))),1,FALSE),1,2),"No update yet")))))
-```
-- I5 Last Update:
-```
-=ARRAYFORMULA(BYROW($A$5:$A$20,LAMBDA(person,IF(person="","",IFERROR(TEXT(INDEX(SORT(FILTER({ROW('Daily Updates'!$C$2:$C),'Daily Updates'!$A$2:$A},ISNUMBER(SEARCH(person,'Daily Updates'!$C$2:$C))),1,FALSE),1,2),"dd mmm yyyy"),"—")))))
-```
+## Manager tabs (built by the Apps Script, not formulas)
+`Team Tracker`, `Weekly Roll Up` and `Monthly Roll Up` are rebuilt from **all** rows of `Daily Updates` every 5 minutes (and from the menu **Tracker → Refresh now**). Nothing is ever dropped: when a new week or month starts, older columns stay.
 
-Gotcha: a LAMBDA parameter named `p` causes "Formula parse error" in Sheets; use `person`.
+The old week-only formulas (`B1 = TODAY()-WEEKDAY(...)`, Mon–Fri columns, "last 7 days") were the reason older data vanished every week. They are replaced by the script.
 
-Name colours are applied by `colorNames()` in the Apps Script (conditional formatting).
+All three tabs share one layout: A1 title, B1 range, A2/B2 Last refreshed, row 4 headers, rows 5+ one row per person.
+
+| Tab | Fixed columns | Then one column per… (newest first) | Each cell |
+|---|---|---|---|
+| Team Tracker | Team Member · Tasks & Deadlines (last 7 days) · Latest Status · Last Update | meeting **date** | every meeting that day: `[Meeting] · status`, ✅ progress, 🎯 tasks |
+| Weekly Roll Up | Team Member · Latest Status | **week** (Mon–Sun) | meeting days, ✅ progress by date, 🎯 tasks & deadlines, 📊 status at end |
+| Monthly Roll Up | Team Member · Latest Status | **month** | same as weekly, for the whole month |
+
+- People order: whatever names are already in column A of Team Tracker (type your team there in the order you want), then anyone new from meetings.
+- Names are colour-coded on all four tabs by `colorNames()` (conditional formatting).
+- Don't delete rows from `Daily Updates`; it is the permanent log the tabs are built from.
